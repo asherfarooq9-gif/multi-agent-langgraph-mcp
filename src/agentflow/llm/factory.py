@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import logging
+
 from agentflow.config import Settings
 from agentflow.llm.base import LLMProvider
 from agentflow.llm.fake import ScriptedModel
 
+log = logging.getLogger("agentflow.config")
 DEFAULT_MODELS = {"anthropic": "claude-sonnet-5-5", "openai": "gpt-4o-mini"}
 
 
@@ -14,6 +17,8 @@ def build_provider(settings: Settings, fake: ScriptedModel | None = None) -> LLM
         if fake is None:
             raise ValueError("provider=fake requires a ScriptedModel (see agentflow.demo_script)")
         return fake
+    if settings.price_in_per_mtok == 0 and settings.price_out_per_mtok == 0:
+        log.warning("token prices are 0, so max_cost_usd can never trigger; set AGENTFLOW_PRICE_*_PER_MTOK")
     model = settings.model or DEFAULT_MODELS[settings.provider]
     if settings.provider == "anthropic":
         from agentflow.llm.anthropic_provider import AnthropicProvider
