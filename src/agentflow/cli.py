@@ -15,9 +15,13 @@ from dataclasses import asdict
 from agentflow.config import Settings
 from agentflow.demo_script import DEMO_TASK, build_demo_model
 from agentflow.deps import Deps
+from agentflow.integrity import IntegrityError
 from agentflow.llm.factory import build_provider
 from agentflow.runner import RunResult, ThreadStateError, open_deps, pending_approval, resume_task, run_task
 from agentflow.tracing import Tracer
+
+_YES = frozenset({"y", "yes"})
+_NO = frozenset({"n", "no"})
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -42,7 +46,7 @@ def _parser() -> argparse.ArgumentParser:
 async def _ask_human(request: dict[str, object]) -> dict[str, object]:
     print("\nAPPROVAL REQUIRED:\n" + json.dumps(request, indent=2))
     answer = await asyncio.to_thread(input, "Approve this side effect? [y/N] ")
-    return {"approved": answer.strip().lower() == "y", "note": "interactive"}
+    return {"approved": answer.strip().lower() in _YES, "note": "interactive"}
 
 
 async def _main(argv: list[str]) -> RunResult:
@@ -77,7 +81,10 @@ async def _resume(deps: Deps, args: argparse.Namespace) -> RunResult:
         approved = True
     elif sys.stdin.isatty():
         print("Approve this side effect? [y/N] ", end="", file=sys.stderr, flush=True)
-        approved = (await asyncio.to_thread(sys.stdin.readline)).strip().lower() == "y"
+        answer = (await asyncio.to_thread(sys.stdin.readline)).strip().lower()
+        if answer not in _YES | _NO:  # Enter / EOF / typo must not permanently reject: leave it pending
+            raise ThreadStateError("no explicit answer; the approval is still pending (answer y/n, or --yes/--reject)")
+        approved = answer in _YES
     else:
         raise ThreadStateError("refusing to approve without confirmation: run on a terminal or pass --yes")
     return await resume_task(deps, args.thread_id, {"approved": approved, "note": "cli-yes" if args.yes else "cli"})
@@ -118,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
         trace = _parser().parse_known_args(args_list)[0].trace or Settings().trace
         with _trace_to_stderr(trace):
             result = asyncio.run(_main(args_list))
-    except ThreadStateError as exc:
+    except (ThreadStateError, ValueError, IntegrityError) as exc:  # includes bad config / pydantic errors
         print(f"error: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(asdict(result), indent=2, default=str))

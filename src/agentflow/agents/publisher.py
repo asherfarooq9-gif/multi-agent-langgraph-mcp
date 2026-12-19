@@ -17,7 +17,21 @@ from agentflow.state import AgentState
 def approval_request(state: AgentState) -> dict[str, Any]:
     """What the human is shown, and what gets sealed: the tool name and its exact arguments."""
     args = {"title": f"Analysis: {state['task'][:60]}", "body": state["draft"]}
-    return {"action": "save_report", "args": args, "injection_flags": state.get("flags", [])}
+    return {
+        "action": "save_report",
+        "args": args,
+        "injection_flags": state.get("flags", []),
+        "reviewer_verdict": state.get("verdict", ""),
+    }
+
+
+def sealed_args(request: dict[str, Any]) -> dict[str, Any]:
+    """Everything the approver is shown (not just the tool arguments) is covered by the seal."""
+    return {
+        "args": request["args"],
+        "injection_flags": request["injection_flags"],
+        "reviewer_verdict": request["reviewer_verdict"],
+    }
 
 
 async def publisher_body(ctx: NodeContext, state: AgentState) -> dict[str, Any]:
@@ -32,7 +46,7 @@ async def publisher_body(ctx: NodeContext, state: AgentState) -> dict[str, Any]:
         return {"status": "rejected", "reason": note or "rejected by human reviewer", "final": state["draft"]}
     # Fail closed unless the arguments rebuilt from checkpointed state are exactly what was sealed.
     sealed_ok = isinstance(decision, dict) and ctx.deps.sealer.verify(
-        str(decision.get("thread_id", "")), request["action"], args, decision.get("seal")
+        str(decision.get("thread_id", "")), request["action"], sealed_args(request), decision.get("seal")
     )
     if not sealed_ok:
         ctx.deps.tracer.emit("approval_integrity_failed", action=request["action"])

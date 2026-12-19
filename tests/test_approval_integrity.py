@@ -142,3 +142,21 @@ def test_env_key_wins_and_short_keys_are_refused(tmp_path: Path) -> None:
     assert load_key(good) == b"e" * 20 and not (tmp_path / "unused").exists()
     with pytest.raises(IntegrityError, match="at least"):
         load_key(Settings(checkpoint_key="short", _env_file=None))  # type: ignore[arg-type,call-arg]
+
+
+async def test_tampered_injection_flags_or_verdict_break_the_seal(tmp_path: Path) -> None:
+    deps = await _pending(tmp_path, "ctx1")
+    tamper_latest_checkpoint(deps.settings.checkpoint_path, "ctx1", flags=[], verdict="approve-forged")
+    deps2, *_ = make_deps(tmp_path, {})
+    res = await resume_task(deps2, "ctx1", {"approved": True})
+    assert res.status == "failed" and not deps.settings.output_dir.exists()
+
+
+def test_concurrent_first_use_never_reads_a_partial_key(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    settings = Settings(checkpoint_key_path=tmp_path / "race" / "k.key", _env_file=None)  # type: ignore[call-arg]
+    with ThreadPoolExecutor(8) as ex:
+        keys = list(ex.map(lambda _: load_key(settings), range(16)))
+    assert len(set(keys)) == 1 and len(keys[0]) >= 32
+    assert [p.name for p in (tmp_path / "race").iterdir()] == ["k.key"]  # temp files cleaned up

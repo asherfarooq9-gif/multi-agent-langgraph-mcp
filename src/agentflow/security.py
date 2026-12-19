@@ -35,6 +35,8 @@ _CONFUSABLES = str.maketrans(
         "α": "a", "ν": "v", "ρ": "p", "τ": "t", "υ": "u", "κ": "k", "ϲ": "c",
     }
 )  # fmt: skip
+# Not category Cf, but render as nothing and can split a word: combining grapheme joiner, Hangul fillers.
+_INVISIBLE_NON_CF = frozenset("\u034f\u115f\u1160\u3164\uffa0")
 _WS = re.compile(r"\s+")
 _CLOSE_TAG = re.compile(r"</\s*untrusted", re.IGNORECASE)
 
@@ -47,13 +49,13 @@ UNTRUSTED_RULE = (
 
 def strip_invisible(text: str) -> str:
     """Drop Unicode format characters (category Cf): zero-width, bidi overrides/isolates, BOM, soft hyphen."""
-    return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    return "".join(ch for ch in text if unicodedata.category(ch) != "Cf" and ch not in _INVISIBLE_NON_CF)
 
 
 def normalise_for_scan(text: str) -> str:
-    """NFKC, strip invisible/bidi controls, fold common homoglyphs, collapse whitespace, lower-case."""
-    folded = unicodedata.normalize("NFKC", strip_invisible(text)).translate(_CONFUSABLES)
-    return _WS.sub(" ", folded.lower())
+    """NFKC, strip invisible/bidi controls, lower-case, fold common homoglyphs, collapse whitespace."""
+    folded = unicodedata.normalize("NFKC", strip_invisible(text)).lower().translate(_CONFUSABLES)
+    return _WS.sub(" ", folded)
 
 
 def scan_injection(text: str) -> list[str]:

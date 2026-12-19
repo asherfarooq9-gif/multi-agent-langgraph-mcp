@@ -94,3 +94,29 @@ def test_resume_flags_a_tampered_checkpoint_and_refuses(tmp_path: Path, capsys: 
     assert "INTEGRITY" in err and _reports(tmp_path) == []
     with sqlite3.connect(tmp_path / "c.sqlite") as conn:  # nothing was resumed
         assert conn.execute("SELECT count(*) FROM approval_seals").fetchone()[0] == 1
+
+
+def test_resume_prompt_accepts_yes_and_keeps_pending_on_blank(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _pending(capsys, "r8")
+
+    class Tty(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    monkeypatch.setattr("sys.stdin", Tty("\n"))
+    assert cli.main(["resume", "r8"]) == 2  # blank answer: not rejected, still pending
+    assert "still pending" in capsys.readouterr().err
+    monkeypatch.setattr("sys.stdin", Tty("yes\n"))
+    assert cli.main(["resume", "r8"]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "done"
+
+
+def test_config_errors_are_clean_messages_not_tracebacks(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AGENTFLOW_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    assert cli.main(["run"]) == 2
+    assert "AGENTFLOW_ALLOW_ZERO_PRICE" in capsys.readouterr().err

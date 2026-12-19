@@ -12,7 +12,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.types import Command
 
-from agentflow.agents.publisher import approval_request
+from agentflow.agents.publisher import approval_request, sealed_args
 from agentflow.config import Settings
 from agentflow.deps import Deps
 from agentflow.graph import build_graph
@@ -102,7 +102,7 @@ async def _drive(deps: Deps, thread_id: str, first_input: Any, approver: Approve
                 break
             request = pending[0]
             # Seal what the approver is shown, now, in the process that produced it (first one wins).
-            store.put_if_absent(thread_id, deps.sealer.seal(thread_id, request["action"], request["args"]))
+            store.put_if_absent(thread_id, deps.sealer.seal(thread_id, request["action"], sealed_args(request)))
             deps.tracer.emit("approval_requested", action=request["action"], flags=request["injection_flags"])
             if approver is None:
                 return _result(thread_id, snap.values, pending=request)
@@ -167,7 +167,7 @@ async def pending_approval(deps: Deps, thread_id: str) -> dict[str, Any] | None:
         "tool": req["action"],
         "arguments": req["args"],
         "injection_flags": req["injection_flags"],
-        "reviewer_verdict": snap.values.get("verdict", ""),
+        "reviewer_verdict": req["reviewer_verdict"],
         "reviewer_feedback": snap.values.get("feedback", ""),
-        "integrity_ok": deps.sealer.verify(thread_id, req["action"], req["args"], seal),
+        "integrity_ok": deps.sealer.verify(thread_id, req["action"], sealed_args(req), seal),
     }

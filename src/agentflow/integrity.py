@@ -54,12 +54,18 @@ def load_key(settings: Settings) -> bytes:
     if path.exists():
         return _load_key_file(path)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    except FileExistsError:  # another process won the race
-        return _load_key_file(path)
+    # Write a complete 0600 temp file, then hard-link it into place: a concurrent reader sees either no
+    # file or a full key, never an empty one; if another process won the race, use its key.
+    tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as fh:
         fh.write(secrets.token_hex(32).encode())
+    try:
+        os.link(tmp, path)
+    except FileExistsError:
+        pass
+    finally:
+        tmp.unlink(missing_ok=True)
     return _load_key_file(path)
 
 
