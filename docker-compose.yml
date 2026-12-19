@@ -1,0 +1,11 @@
+services:
+  demo:
+    build: .
+    environment:
+      AGENTFLOW_PROVIDER: fake
+    volumes:
+      - agentflow-data:/app/data
+      - agentflow-outputs:/app/outputs
+volumes:
+  agentflow-data:
+  agentflow-outputs:

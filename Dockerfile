@@ -1,0 +1,20 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+COPY pyproject.toml README.md ./
+COPY src ./src
+COPY scripts ./scripts
+RUN pip install --no-deps .
+
+RUN useradd --create-home --uid 10001 agent && mkdir -p /app/data /app/outputs && chown -R agent /app/data /app/outputs
+USER agent
+
+# The default command is the offline demo (scripted fake model, real MCP server subprocess).
+HEALTHCHECK --interval=30s --timeout=10s --retries=2 \
+  CMD python -c "import agentflow, mcp, langgraph" || exit 1
+CMD ["python", "scripts/demo.py"]
