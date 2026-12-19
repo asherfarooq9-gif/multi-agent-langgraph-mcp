@@ -112,3 +112,11 @@ def test_schema_drift_and_missing_db(tmp_path: Path, sample_db: Path) -> None:
     conn.close()
     with pytest.raises(RuntimeError, match="out of sync"):
         Database(sample_db)
+
+
+def test_db_path_with_uri_special_characters(tmp_path: Path) -> None:
+    from agentflow.mcp_server.seed import create_sample_db
+
+    odd = tmp_path / "we ird#dir?x" / "s.db"
+    create_sample_db(odd)
+    assert Database(odd).aggregate("orders", "count")["rows"][0]["value"] == 80

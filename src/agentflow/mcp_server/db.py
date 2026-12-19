@@ -17,6 +17,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import quote
 
 from pydantic import BaseModel
 
@@ -65,7 +66,9 @@ class Database:
     def __init__(self, path: Path, max_rows: int = 50) -> None:
         if not path.exists():
             raise FileNotFoundError(f"database not found: {path}")
-        self._uri = f"file:{path.resolve().as_posix()}?mode=ro"
+        self._uri = (
+            f"file:{quote(path.resolve().as_posix())}?mode=ro"  # quote: a path containing ? or # must not alter the URI
+        )
         self.max_rows = max_rows
         self._verify_schema()
 
