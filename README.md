@@ -50,6 +50,9 @@ agentflow resume <thread-id>      # shows the pending request, asks to confirm (
 python -m agentflow.mcp_server    # the MCP server alone (stdio)
 ```
 
+`resume` prints the pending request (tool, arguments, reviewer verdict, injection flags, seal check) to stderr and then asks `Approve? [y/N]`
+on a terminal. With no terminal it refuses unless you pass `--yes`; `--reject` declines and needs no confirmation; a failed seal check refuses to approve.
+
 Real providers (untested here): `AGENTFLOW_PROVIDER=anthropic ANTHROPIC_API_KEY=... agentflow run "..."`. Note that with a real
 provider the CLI sends your task to a real planner; the fake provider ignores the task text and replays the demo script.
 

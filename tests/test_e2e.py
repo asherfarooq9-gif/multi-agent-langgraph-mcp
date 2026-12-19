@@ -106,7 +106,7 @@ def test_cli_run_then_resume(
     monkeypatch.setenv("AGENTFLOW_OUTPUT_DIR", str(tmp_path / "out"))
     assert cli.main(["run", "--thread-id", "cli1"]) == 0  # stdin is not a tty -> pending
     assert json.loads(capsys.readouterr().out)["status"] == "awaiting_approval"
-    assert cli.main(["resume", "cli1"]) == 0
+    assert cli.main(["resume", "cli1", "--yes"]) == 0
     assert json.loads(capsys.readouterr().out)["status"] == "done"
     assert cli.main(["run", "--auto-reject", "--thread-id", "cli2"]) == 1
     assert json.loads(capsys.readouterr().out)["status"] == "rejected"

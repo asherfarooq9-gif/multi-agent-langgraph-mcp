@@ -6,12 +6,13 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.types import Command
 
+from agentflow.agents.publisher import approval_request
 from agentflow.config import Settings
 from agentflow.deps import Deps
 from agentflow.graph import build_graph
@@ -19,7 +20,7 @@ from agentflow.integrity import Sealer, SealStore
 from agentflow.kb import KnowledgeBase
 from agentflow.llm.base import LLMProvider
 from agentflow.mcp_server.seed import ensure_sample_db
-from agentflow.state import initial_state
+from agentflow.state import AgentState, initial_state
 from agentflow.tools.base import ToolClient
 from agentflow.tools.local import CompositeTools, LocalTools
 from agentflow.tools.mcp_client import McpToolClient, server_params
@@ -143,3 +144,30 @@ async def run_task(deps: Deps, task: str, thread_id: str, approver: Approver | N
 async def resume_task(deps: Deps, thread_id: str, decision: dict[str, Any]) -> RunResult:
     """Resume a checkpointed, interrupted run (possibly from a different process) with a decision."""
     return await _drive(deps, thread_id, Command(resume=_normalise(decision)), None)
+
+
+async def pending_approval(deps: Deps, thread_id: str) -> dict[str, Any] | None:
+    """What a human would be approving right now, rebuilt from the checkpoint, plus whether the seal still matches.
+
+    Returns None when the thread exists but is not waiting at the approval gate."""
+    settings = deps.settings
+    if not settings.checkpoint_path.exists():
+        raise ThreadStateError(f"no such thread: {thread_id!r}")
+    async with AsyncSqliteSaver.from_conn_string(str(settings.checkpoint_path)) as saver:
+        graph = build_graph(deps, saver)
+        snap = await graph.aget_state(_config(settings, thread_id))
+    if not snap.values:
+        raise ThreadStateError(f"no such thread: {thread_id!r}")
+    if not any(i for t in snap.tasks for i in t.interrupts):
+        return None
+    req = approval_request(cast(AgentState, snap.values))
+    seal = SealStore(settings.checkpoint_path).get(thread_id)
+    return {
+        "thread_id": thread_id,
+        "tool": req["action"],
+        "arguments": req["args"],
+        "injection_flags": req["injection_flags"],
+        "reviewer_verdict": snap.values.get("verdict", ""),
+        "reviewer_feedback": snap.values.get("feedback", ""),
+        "integrity_ok": deps.sealer.verify(thread_id, req["action"], req["args"], seal),
+    }

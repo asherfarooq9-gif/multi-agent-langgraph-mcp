@@ -14,8 +14,9 @@ from dataclasses import asdict
 
 from agentflow.config import Settings
 from agentflow.demo_script import DEMO_TASK, build_demo_model
+from agentflow.deps import Deps
 from agentflow.llm.factory import build_provider
-from agentflow.runner import RunResult, ThreadStateError, open_deps, resume_task, run_task
+from agentflow.runner import RunResult, ThreadStateError, open_deps, pending_approval, resume_task, run_task
 from agentflow.tracing import Tracer
 
 
@@ -32,7 +33,9 @@ def _parser() -> argparse.ArgumentParser:
     mode.add_argument("--auto-reject", action="store_true")
     res = sub.add_parser("resume", help="resume a run that is waiting for approval", parents=[common])
     res.add_argument("thread_id")
-    res.add_argument("--reject", action="store_true")
+    decide = res.add_mutually_exclusive_group()
+    decide.add_argument("--reject", action="store_true", help="decline (needs no confirmation)")
+    decide.add_argument("--yes", action="store_true", help="approve without prompting (non-interactive use)")
     return p
 
 
@@ -49,7 +52,7 @@ async def _main(argv: list[str]) -> RunResult:
     model = build_provider(settings, build_demo_model() if settings.provider == "fake" else None)
     async with open_deps(settings, model, tracer) as deps:
         if args.cmd == "resume":
-            return await resume_task(deps, args.thread_id, {"approved": not args.reject, "note": "cli"})
+            return await _resume(deps, args)
         approver = None
         if args.auto_approve:
             approver = _const({"approved": True, "note": "auto"})
@@ -58,6 +61,26 @@ async def _main(argv: list[str]) -> RunResult:
         elif sys.stdin.isatty():
             approver = _ask_human
         return await run_task(deps, args.task, args.thread_id or uuid.uuid4().hex[:8], approver)
+
+
+async def _resume(deps: Deps, args: argparse.Namespace) -> RunResult:
+    """Show what is pending, then approve only on explicit confirmation. Anything else fails closed."""
+    pending = await pending_approval(deps, args.thread_id)
+    if pending is None:
+        raise ThreadStateError(f"thread {args.thread_id!r} is not waiting for approval")
+    print("PENDING APPROVAL:\n" + json.dumps(pending, indent=2, default=str), file=sys.stderr)
+    if args.reject:
+        return await resume_task(deps, args.thread_id, {"approved": False, "note": "cli-reject"})
+    if not pending["integrity_ok"]:
+        raise ThreadStateError("INTEGRITY CHECK FAILED: the checkpoint no longer matches what was sealed; not resuming")
+    if args.yes:
+        approved = True
+    elif sys.stdin.isatty():
+        print("Approve this side effect? [y/N] ", end="", file=sys.stderr, flush=True)
+        approved = (await asyncio.to_thread(sys.stdin.readline)).strip().lower() == "y"
+    else:
+        raise ThreadStateError("refusing to approve without confirmation: run on a terminal or pass --yes")
+    return await resume_task(deps, args.thread_id, {"approved": approved, "note": "cli-yes" if args.yes else "cli"})
 
 
 def _const(decision: dict[str, object]) -> Callable[[dict[str, object]], Awaitable[dict[str, object]]]:
