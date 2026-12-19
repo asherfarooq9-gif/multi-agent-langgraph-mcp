@@ -118,9 +118,20 @@ process, and prompt injection (poisoned DB row, forged closing tag, compromised 
 - Prompt-injection defences are layered but not a guarantee. The **structural** controls (role tool allow-lists, the human approval gate, derived file names) are the real defence. The regex scanner is only a *signal* for the trace and the reviewer: it normalises text first (NFKC, zero-width/bidi/format characters stripped, a small Cyrillic/Greek homoglyph fold, whitespace collapsed), but paraphrases, other languages and unlisted homoglyphs still evade it.
 - "Memory" means per-thread checkpointed state (resume/inspect a run). There is no long-term cross-run memory or vector store; the KB is keyword TF-IDF over three markdown files.
 - Token counts for the fake are estimates; real providers report usage but cost needs your own price config.
-- Docker image written but **not built here** (no Docker daemon in the sandbox). CI workflow is unrun (no GitHub push).
+- Docker image written but **not built here** (no Docker daemon in the sandbox), so the digest pin is verified against the registry but the build is UNVERIFIED. The CI workflow (including the pinned action SHAs) is unrun locally.
 - Approval integrity: the checkpoint file is not encrypted. The approved tool name + arguments + thread id are HMAC-sealed when the approval is requested and verified right before the side effect; edits to the file by someone without the key fail closed (tested). It does not defend against an attacker who also has the key or can run the process, and the rest of the state (not approval-relevant) is not signed.
 - The SQLite checkpointer is single-node; use Postgres for multi-worker deployments.
+
+## Refreshing pins
+
+CI actions and the Docker base image are pinned to immutable references (a tag can be moved; a SHA/digest cannot).
+- **Actions** (`.github/workflows/ci.yml`): `git ls-remote https://github.com/actions/checkout 'refs/tags/vX.Y.Z*'`; use the commit SHA
+  (for an annotated tag use the `^{}` line) and keep `# vX.Y.Z` after it. Currently `checkout` v4.4.0, `setup-python` v5.6.0
+  (newer majors exist; moving to them is a deliberate change).
+- **Base image** (`Dockerfile`): get a registry token from `auth.docker.io`, then `HEAD
+  https://registry-1.docker.io/v2/library/python/manifests/3.12-slim` with `Accept: application/vnd.oci.image.index.v1+json` and read
+  `docker-content-digest` (or `crane digest python:3.12-slim`). Re-check monthly for base-image security updates.
+- Python dependencies are exact-pinned in `requirements*.txt` and audited by `pip-audit` in CI.
 
 ## What I would do next
 
