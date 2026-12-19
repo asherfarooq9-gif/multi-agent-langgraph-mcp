@@ -15,6 +15,7 @@ from langgraph.types import Command
 from agentflow.config import Settings
 from agentflow.deps import Deps
 from agentflow.graph import build_graph
+from agentflow.integrity import Sealer, SealStore
 from agentflow.kb import KnowledgeBase
 from agentflow.llm.base import LLMProvider
 from agentflow.mcp_server.seed import ensure_sample_db
@@ -66,6 +67,7 @@ async def open_deps(
             tools=tools,
             tracer=tracer or Tracer(),
             side_effects=SideEffectRegistry(settings.output_dir),
+            sealer=Sealer.from_settings(settings),
             tool_specs=specs,
         )
 
@@ -87,7 +89,10 @@ async def _drive(deps: Deps, thread_id: str, first_input: Any, approver: Approve
         if not isinstance(first_input, Command) and exists:
             # Reducers (usage, flags) add to the stored state, so a re-run would inherit old spend.
             raise ThreadStateError(f"thread {thread_id!r} already exists; use a new thread id or resume it")
+        store = SealStore(settings.checkpoint_path)
         payload: Any = first_input
+        if isinstance(payload, Command):  # resume: attach the stored seal for the publisher to verify
+            payload = Command(resume=_with_seal(_normalise(payload.resume), store, thread_id))
         for _ in range(MAX_APPROVAL_ROUNDS):
             await graph.ainvoke(payload, config)
             snap = await graph.aget_state(config)
@@ -95,10 +100,12 @@ async def _drive(deps: Deps, thread_id: str, first_input: Any, approver: Approve
             if not pending:
                 break
             request = pending[0]
+            # Seal what the approver is shown, now, in the process that produced it (first one wins).
+            store.put_if_absent(thread_id, deps.sealer.seal(thread_id, request["action"], request["args"]))
             deps.tracer.emit("approval_requested", action=request["action"], flags=request["injection_flags"])
             if approver is None:
                 return _result(thread_id, snap.values, pending=request)
-            payload = Command(resume=_normalise(await approver(request)))
+            payload = Command(resume=_with_seal(_normalise(await approver(request)), store, thread_id))
         else:
             raise RuntimeError("approval requested repeatedly; aborting to avoid an endless loop")
     return _result(thread_id, snap.values)
@@ -110,6 +117,10 @@ def _normalise(raw: Any) -> dict[str, Any]:
     if isinstance(raw, dict):
         return {"approved": raw.get("approved"), "note": str(raw.get("note", ""))}
     return {"approved": None, "note": "malformed decision"}
+
+
+def _with_seal(decision: dict[str, Any], store: SealStore, thread_id: str) -> dict[str, Any]:
+    return {**decision, "thread_id": thread_id, "seal": store.get(thread_id)}
 
 
 def _result(thread_id: str, values: dict[str, Any], pending: dict[str, Any] | None = None) -> RunResult:

@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _default_key_path() -> Path:
+    base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return base / "agentflow" / "checkpoint.key"
 
 
 class Settings(BaseSettings):
@@ -48,6 +54,11 @@ class Settings(BaseSettings):
     mcp_max_rows: int = Field(default=50, ge=1, le=500)
     checkpoint_path: Path = Path("data/checkpoints.sqlite")
     output_dir: Path = Path("outputs")
+
+    # Approval integrity: HMAC key for the checkpoint seal. Env key wins; else a generated 0600 key file
+    # kept OUTSIDE the data dir (so a writer of the checkpoint file does not automatically get the key).
+    checkpoint_key: SecretStr | None = None
+    checkpoint_key_path: Path = Field(default_factory=_default_key_path)
 
     @model_validator(mode="after")
     def _loop_threshold_above_retries(self) -> Settings:

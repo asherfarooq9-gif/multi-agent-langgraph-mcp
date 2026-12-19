@@ -12,6 +12,7 @@ import pytest
 
 from agentflow.config import Settings
 from agentflow.deps import Deps
+from agentflow.integrity import Sealer
 from agentflow.llm.fake import ScriptedModel, ScriptItem
 from agentflow.mcp_server.seed import create_sample_db
 from agentflow.tools.base import ToolResult, ToolSpec
@@ -69,6 +70,7 @@ def make_deps(
         tools=tools,
         tracer=tracer,
         side_effects=SideEffectRegistry(settings.output_dir),
+        sealer=Sealer.from_settings(settings),
         tool_specs={s.name: s for s in SPECS},
     )
     return deps, model, tools, tracer
@@ -99,6 +101,13 @@ def happy_script(**extra: list[ScriptItem]) -> dict[str, list[ScriptItem]]:
     }
     base.update(extra)
     return base
+
+
+@pytest.fixture(autouse=True)
+def _isolated_checkpoint_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never touch the real ~/.config: each test gets its own generated key file."""
+    monkeypatch.delenv("AGENTFLOW_CHECKPOINT_KEY", raising=False)
+    monkeypatch.setenv("AGENTFLOW_CHECKPOINT_KEY_PATH", str(tmp_path / "keys" / "checkpoint.key"))
 
 
 @pytest.fixture

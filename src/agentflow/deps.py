@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from agentflow.budget import Limits
 from agentflow.config import Settings
+from agentflow.integrity import Sealer
 from agentflow.llm.base import LLMProvider
 from agentflow.tools.base import ToolClient, ToolSpec
 from agentflow.tools.side_effects import SideEffectRegistry
@@ -25,6 +26,7 @@ class Deps:
     tools: ToolClient
     tracer: Tracer
     side_effects: SideEffectRegistry
+    sealer: Sealer
     tool_specs: dict[str, ToolSpec] = field(default_factory=dict)
 
     @property

@@ -14,9 +14,15 @@ from agentflow.agents.common import NodeContext
 from agentflow.state import AgentState
 
 
-async def publisher_body(ctx: NodeContext, state: AgentState) -> dict[str, Any]:
+def approval_request(state: AgentState) -> dict[str, Any]:
+    """What the human is shown, and what gets sealed: the tool name and its exact arguments."""
     args = {"title": f"Analysis: {state['task'][:60]}", "body": state["draft"]}
-    request = {"action": "save_report", "args": args, "injection_flags": state.get("flags", [])}
+    return {"action": "save_report", "args": args, "injection_flags": state.get("flags", [])}
+
+
+async def publisher_body(ctx: NodeContext, state: AgentState) -> dict[str, Any]:
+    request = approval_request(state)
+    args = request["args"]
     decision = interrupt(request)
     # Fail closed: only an explicit boolean True approves.
     approved = isinstance(decision, dict) and decision.get("approved") is True
@@ -24,6 +30,16 @@ async def publisher_body(ctx: NodeContext, state: AgentState) -> dict[str, Any]:
     ctx.deps.tracer.emit("approval", approved=approved, note=note)
     if not approved:
         return {"status": "rejected", "reason": note or "rejected by human reviewer", "final": state["draft"]}
+    # Fail closed unless the arguments rebuilt from checkpointed state are exactly what was sealed.
+    sealed_ok = isinstance(decision, dict) and ctx.deps.sealer.verify(
+        str(decision.get("thread_id", "")), request["action"], args, decision.get("seal")
+    )
+    if not sealed_ok:
+        ctx.deps.tracer.emit("approval_integrity_failed", action=request["action"])
+        return {
+            "status": "failed",
+            "reason": "approval integrity check failed (checkpoint modified or seal missing); nothing executed",
+        }
     try:
         path = ctx.deps.side_effects.run("save_report", args, approved=True)
     except OSError as exc:  # e.g. read-only volume: a terminal state, not a traceback after approval

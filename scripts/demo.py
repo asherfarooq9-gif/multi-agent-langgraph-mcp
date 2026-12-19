@@ -20,7 +20,11 @@ from agentflow.tracing import Tracer
 async def main(reject: bool) -> None:
     work = Path(tempfile.mkdtemp(prefix="agentflow-demo-"))
     settings = Settings(
-        provider="fake", db_path=work / "sample.db", checkpoint_path=work / "ckpt.sqlite", output_dir=work / "out"
+        provider="fake",
+        db_path=work / "sample.db",
+        checkpoint_path=work / "ckpt.sqlite",
+        output_dir=work / "out",
+        checkpoint_key_path=work / "checkpoint.key",
     )
     tracer = Tracer()
 
