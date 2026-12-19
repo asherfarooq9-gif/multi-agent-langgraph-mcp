@@ -14,7 +14,7 @@ from dataclasses import asdict
 from agentflow.config import Settings
 from agentflow.demo_script import DEMO_TASK, build_demo_model
 from agentflow.llm.factory import build_provider
-from agentflow.runner import RunResult, open_deps, resume_task, run_task
+from agentflow.runner import RunResult, ThreadStateError, open_deps, resume_task, run_task
 from agentflow.tracing import Tracer
 
 
@@ -66,7 +66,11 @@ def _const(decision: dict[str, object]) -> Callable[[dict[str, object]], Awaitab
 
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.WARNING)
-    result = asyncio.run(_main(argv if argv is not None else sys.argv[1:]))
+    try:
+        result = asyncio.run(_main(argv if argv is not None else sys.argv[1:]))
+    except ThreadStateError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     print(json.dumps(asdict(result), indent=2, default=str))
     return 0 if result.status in {"done", "awaiting_approval"} else 1
 

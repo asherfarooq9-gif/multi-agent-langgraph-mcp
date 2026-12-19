@@ -30,6 +30,10 @@ MAX_APPROVAL_ROUNDS = 3
 Approver = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 
 
+class ThreadStateError(ValueError):
+    """Thread id does not fit the operation: re-running an existing thread, or resuming an unknown one."""
+
+
 @dataclass
 class RunResult:
     thread_id: str
@@ -77,6 +81,12 @@ async def _drive(deps: Deps, thread_id: str, first_input: Any, approver: Approve
     async with AsyncSqliteSaver.from_conn_string(str(settings.checkpoint_path)) as saver:
         graph = build_graph(deps, saver)
         config = _config(settings, thread_id)
+        exists = bool((await graph.aget_state(config)).values)
+        if isinstance(first_input, Command) and not exists:
+            raise ThreadStateError(f"no such thread: {thread_id!r}")
+        if not isinstance(first_input, Command) and exists:
+            # Reducers (usage, flags) add to the stored state, so a re-run would inherit old spend.
+            raise ThreadStateError(f"thread {thread_id!r} already exists; use a new thread id or resume it")
         payload: Any = first_input
         for _ in range(MAX_APPROVAL_ROUNDS):
             await graph.ainvoke(payload, config)
