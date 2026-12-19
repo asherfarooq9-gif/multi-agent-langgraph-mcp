@@ -24,5 +24,6 @@ async def writer_body(ctx: NodeContext, state: AgentState) -> dict[str, Any]:
     if feedback:
         content += f"\nReviewer feedback to address: {feedback}\nPrevious draft:\n{state.get('draft', '')}"
     draft = await ctx.ask_parsed("writer", SYSTEM, [Message(role="user", content=content)], parse_draft)
-    revisions = state.get("revisions", 0) + (1 if feedback else 0)
+    # Count a revision whenever the reviewer asked for one, even with empty feedback; otherwise the cap is bypassable.
+    revisions = state.get("revisions", 0) + (1 if state.get("verdict") == "revise" else 0)
     return {"draft": draft, "verdict": "", "revisions": revisions}

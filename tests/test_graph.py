@@ -295,3 +295,11 @@ def test_scripted_model_fails_loudly_when_script_runs_out() -> None:
     m = ScriptedModel({})
     with pytest.raises(ScriptExhausted):
         asyncio.run(m.complete(LLMRequest(purpose="x", system="", messages=[])))
+
+
+async def test_revise_with_empty_feedback_still_counts_toward_revision_cap(tmp_path: Path) -> None:
+    revise = json.dumps({"verdict": "revise", "feedback": ""})
+    script = happy_script(writer=["a", "b", "c", "d"], reviewer=[revise] * 4)
+    deps, *_ = make_deps(tmp_path, script, StubTools({"aggregate": COUNT}), max_revisions=2)
+    res = await run_task(deps, "q", "t26", approve)
+    assert res.status == "failed" and "review_failed" in res.reason
