@@ -8,6 +8,8 @@ import json
 import logging
 import sys
 import uuid
+from collections.abc import Awaitable, Callable
+from dataclasses import asdict
 
 from agentflow.config import Settings
 from agentflow.demo_script import DEMO_TASK, build_demo_model
@@ -55,7 +57,7 @@ async def _main(argv: list[str]) -> RunResult:
         return await run_task(deps, args.task, args.thread_id or uuid.uuid4().hex[:8], approver)
 
 
-def _const(decision: dict[str, object]):  # type: ignore[no-untyped-def]
+def _const(decision: dict[str, object]) -> Callable[[dict[str, object]], Awaitable[dict[str, object]]]:
     async def approver(_: dict[str, object]) -> dict[str, object]:
         return decision
 
@@ -65,7 +67,7 @@ def _const(decision: dict[str, object]):  # type: ignore[no-untyped-def]
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.WARNING)
     result = asyncio.run(_main(argv if argv is not None else sys.argv[1:]))
-    print(json.dumps({k: v for k, v in result.__dict__.items()}, indent=2, default=str))
+    print(json.dumps(asdict(result), indent=2, default=str))
     return 0 if result.status in {"done", "awaiting_approval"} else 1
 
 

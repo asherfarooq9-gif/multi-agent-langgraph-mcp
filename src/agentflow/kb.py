@@ -68,13 +68,13 @@ class KnowledgeBase:
         if not q or not self._docs:
             return []
         n = len(self._docs)
+        idf = {t: math.log((n + 1) / (sum(1 for c in self._counts.values() if t in c) + 0.5)) + 1 for t in set(q)}
         hits: list[Hit] = []
         for doc_id, counts in self._counts.items():
             score = 0.0
             for term in q:
-                df = sum(1 for c in self._counts.values() if term in c)
                 if counts[term]:
-                    score += (1 + math.log(counts[term])) * (math.log((n + 1) / (df + 0.5)) + 1)
+                    score += (1 + math.log(counts[term])) * idf[term]
             if score > 0:
                 hits.append(Hit(doc_id, round(score, 3), self._snippet(self._docs[doc_id], q)))
         return sorted(hits, key=lambda h: (-h.score, h.doc_id))[: max(1, min(k, 5))]

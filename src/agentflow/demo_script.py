@@ -18,6 +18,7 @@ DEMO_TASK = (
     "and what are customers saying in recent support notes? Write a short briefing."
 )
 
+_BLOCK_ANY = re.compile(r'<untrusted source="prior_results">\n(.*?)\n</untrusted>', re.DOTALL)
 _BLOCK = re.compile(r'<untrusted source="tool:[^"]+">\n(.*?)\n</untrusted>', re.DOTALL)
 
 
@@ -68,9 +69,6 @@ def _writer(req: LLMRequest) -> str:
     findings = _BLOCK_ANY.search(req.messages[0].content)
     body = findings.group(1) if findings else ""
     return "Briefing\n" + body[:900]
-
-
-_BLOCK_ANY = re.compile(r'<untrusted source="prior_results">\n(.*?)\n</untrusted>', re.DOTALL)
 
 
 def build_demo_model() -> ScriptedModel:
