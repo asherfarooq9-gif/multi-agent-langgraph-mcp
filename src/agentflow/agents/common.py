@@ -13,7 +13,15 @@ from langgraph.errors import GraphBubbleUp
 
 from agentflow.budget import BudgetExceeded, BudgetTracker
 from agentflow.deps import ROLE_TOOLS, Deps
-from agentflow.llm.base import LLMRequest, Message
+from agentflow.llm.base import (
+    LLMRequest,
+    LLMResponse,
+    Message,
+    TransientLLMError,
+    compute_cost,
+    estimate_tokens,
+    request_text,
+)
 from agentflow.protocol import MalformedOutput
 from agentflow.security import scan_injection, wrap_untrusted
 from agentflow.state import AgentState
@@ -51,11 +59,29 @@ class NodeContext:
         req = LLMRequest(
             purpose=purpose, system=system, messages=messages, max_tokens=self.deps.settings.max_output_tokens
         )
-        try:
-            resp = await self.deps.model.complete(req)
-        except Exception as exc:  # any provider/transport failure is a step failure, not a crash
-            self.deps.tracer.emit("llm_error", node=self.node, error=type(exc).__name__)
-            raise StepFailed(f"model call failed: {type(exc).__name__}") from exc
+        settings = self.deps.settings
+        resp: LLMResponse | None = None
+        for attempt in range(settings.llm_retries + 1):
+            self.budget.check()  # before EVERY attempt, so retries cannot run past the budget
+            try:
+                resp = await self.deps.model.complete(req)
+                break
+            except TransientLLMError as exc:
+                # The failed attempt may still have been billed: charge a pessimistic input estimate.
+                est = estimate_tokens(request_text(req))
+                cost = compute_cost(est, 0, settings.price_in_per_mtok, settings.price_out_per_mtok)
+                self.budget.charge_failed_attempt(est, cost)
+                self.deps.tracer.emit(
+                    "llm_retry", node=self.node, attempt=attempt, error=str(exc), input_tokens=est, cost_usd=cost
+                )
+                if attempt == settings.llm_retries:
+                    raise StepFailed(f"model call failed after {attempt + 1} attempts: {exc}") from exc
+                await asyncio.sleep(settings.llm_retry_backoff_s * 2**attempt)
+            except Exception as exc:  # any other provider failure is a step failure, not a crash
+                self.deps.tracer.emit("llm_error", node=self.node, error=type(exc).__name__)
+                raise StepFailed(f"model call failed: {type(exc).__name__}") from exc
+        if resp is None:  # pragma: no cover - the loop either breaks with a response or raises
+            raise StepFailed("model call produced no response")
         self.budget.charge_llm(resp)
         self.deps.tracer.emit(
             "llm_call",
@@ -64,6 +90,7 @@ class NodeContext:
             input_tokens=resp.input_tokens,
             output_tokens=resp.output_tokens,
             cost_usd=resp.cost_usd,
+            estimated=resp.estimated,
         )
         self.budget.check()
         return resp.text

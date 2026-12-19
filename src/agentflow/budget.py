@@ -100,3 +100,9 @@ class BudgetTracker:
         self.delta["input_tokens"] += resp.input_tokens
         self.delta["output_tokens"] += resp.output_tokens
         self.delta["cost_usd"] = round(self.delta["cost_usd"] + resp.cost_usd, 8)
+
+    def charge_failed_attempt(self, input_tokens: int, cost_usd: float) -> None:
+        """A model attempt that errored: it may still have been billed, so charge an estimate."""
+        self.delta["llm_calls"] += 1
+        self.delta["input_tokens"] += input_tokens
+        self.delta["cost_usd"] = round(self.delta["cost_usd"] + cost_usd, 8)

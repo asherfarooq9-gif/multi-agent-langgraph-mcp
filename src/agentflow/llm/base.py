@@ -31,6 +31,21 @@ class LLMResponse(BaseModel):
     output_tokens: int
     cost_usd: float
     model: str
+    estimated: bool = False  # True when the provider reported no usage and we charged an estimate
+
+
+class TransientLLMError(Exception):
+    """A provider failure worth retrying (timeout, connection reset, 429, 5xx). The caller owns the retry loop
+    so that every attempt is charged to the budget; SDK-internal retries are switched off."""
+
+
+def estimate_tokens(text: str) -> int:
+    """Deliberately pessimistic (~3 chars/token): used when real usage is unknown, so budgets err toward stopping."""
+    return max(1, -(-len(text) // 3))
+
+
+def request_text(request: LLMRequest) -> str:
+    return request.system + "".join(m.content for m in request.messages)
 
 
 class LLMProvider(Protocol):

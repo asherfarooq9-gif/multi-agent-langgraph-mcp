@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     allow_zero_price: bool = False  # opt in to a real provider with prices 0 (cost budget then never fires)
     trace: bool = False  # AGENTFLOW_TRACE=1: print JSON trace events to stderr in the CLI
     llm_timeout_s: float = Field(default=60.0, gt=0)
+    llm_retries: int = Field(default=2, ge=0, le=5)  # we own the loop; SDK-internal retries are off
+    llm_retry_backoff_s: float = Field(default=0.5, ge=0)
     max_output_tokens: int = Field(default=1024, ge=64)
 
     # Budget: hard caps checked before every model/tool call.

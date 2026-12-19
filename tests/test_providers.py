@@ -66,7 +66,7 @@ async def test_openai_adapter_handles_missing_usage_and_content() -> None:
     p = OpenAIProvider("k", "m", timeout_s=5, price_in=1.0, price_out=1.0)
     p._client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))  # type: ignore[assignment]
     resp = await p.complete(REQ)
-    assert resp.text == "" and resp.input_tokens == 0
+    assert resp.text == "" and resp.input_tokens > 0 and resp.estimated  # missing usage is charged, not free
 
 
 def test_factory_builds_real_providers_with_keys() -> None:

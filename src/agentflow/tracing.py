@@ -51,12 +51,13 @@ class Tracer:
 
     def totals(self) -> dict[str, Any]:
         llm = self.of("llm_call")
+        retries = self.of("llm_retry")  # failed attempts are billed too
         return {
-            "llm_calls": len(llm),
+            "llm_calls": len(llm) + len(retries),
             "tool_calls": len(self.of("tool_call")),
-            "input_tokens": sum(e["input_tokens"] for e in llm),
+            "input_tokens": sum(e["input_tokens"] for e in llm + retries),
             "output_tokens": sum(e["output_tokens"] for e in llm),
-            "cost_usd": round(sum(e["cost_usd"] for e in llm), 6),
+            "cost_usd": round(sum(e["cost_usd"] for e in llm + retries), 6),
         }
 
 

@@ -7,26 +7,33 @@ from typing import cast
 import anthropic
 from anthropic.types import MessageParam
 
-from agentflow.llm.base import LLMRequest, LLMResponse, compute_cost
+from agentflow.llm.base import LLMRequest, LLMResponse, TransientLLMError, compute_cost
+
+RETRYABLE_STATUS = frozenset({408, 409, 429, 500, 502, 503, 504, 529})
 
 
 class AnthropicProvider:
     name = "anthropic"
 
     def __init__(self, api_key: str, model: str, *, timeout_s: float, price_in: float, price_out: float) -> None:
-        self._client = anthropic.AsyncAnthropic(api_key=api_key, timeout=timeout_s, max_retries=2)
+        self._client = anthropic.AsyncAnthropic(api_key=api_key, timeout=timeout_s, max_retries=0)
         self._model = model
         self._price_in = price_in
         self._price_out = price_out
 
     async def complete(self, request: LLMRequest) -> LLMResponse:
         messages = cast("list[MessageParam]", [{"role": m.role, "content": m.content} for m in request.messages])
-        resp = await self._client.messages.create(
-            model=self._model,
-            max_tokens=request.max_tokens,
-            system=request.system,
-            messages=messages,
-        )
+        try:
+            resp = await self._client.messages.create(
+                model=self._model,
+                max_tokens=request.max_tokens,
+                system=request.system,
+                messages=messages,
+            )
+        except (anthropic.APIConnectionError, anthropic.APIStatusError) as exc:
+            if isinstance(exc, anthropic.APIConnectionError) or exc.status_code in RETRYABLE_STATUS:
+                raise TransientLLMError(type(exc).__name__) from exc
+            raise
         text = "".join(block.text for block in resp.content if block.type == "text")
         usage = resp.usage
         return LLMResponse(
