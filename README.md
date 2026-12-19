@@ -107,7 +107,7 @@ process, and prompt injection (poisoned DB row, forged closing tag, compromised 
 
 - The fake model replays a script; it proves the **orchestration** logic, not that a real LLM plans well or follows the JSON protocol. Real-provider quality, latency and cost are **unmeasured**.
 - Anthropic/OpenAI adapters are unit-tested against stubbed SDK responses only; never called for real.
-- Prompt-injection defences are layered but not a guarantee: fencing and regex flags are heuristics; the structural controls (role tool allow-lists, human approval, derived file names) are what actually bound the damage.
+- Prompt-injection defences are layered but not a guarantee. The **structural** controls (role tool allow-lists, the human approval gate, derived file names) are the real defence. The regex scanner is only a *signal* for the trace and the reviewer: it normalises text first (NFKC, zero-width/bidi/format characters stripped, a small Cyrillic/Greek homoglyph fold, whitespace collapsed), but paraphrases, other languages and unlisted homoglyphs still evade it.
 - "Memory" means per-thread checkpointed state (resume/inspect a run). There is no long-term cross-run memory or vector store; the KB is keyword TF-IDF over three markdown files.
 - Token counts for the fake are estimates; real providers report usage but cost needs your own price config.
 - Docker image written but **not built here** (no Docker daemon in the sandbox). CI workflow is unrun (no GitHub push).

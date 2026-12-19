@@ -47,6 +47,8 @@ ignore = ["S101"]
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S", "ASYNC240"]
 "scripts/*" = ["S"]
+"tests/test_security_evasion.py" = ["S", "RUF001"]  # deliberate homoglyph payloads
+"src/agentflow/security.py" = ["RUF001"]  # homoglyph fold table
 
 [tool.mypy]
 python_version = "3.11"
