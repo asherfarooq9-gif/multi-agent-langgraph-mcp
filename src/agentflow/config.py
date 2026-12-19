@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     price_in_per_mtok: float = Field(default=0.0, ge=0)
     price_out_per_mtok: float = Field(default=0.0, ge=0)
     allow_zero_price: bool = False  # opt in to a real provider with prices 0 (cost budget then never fires)
+    trace: bool = False  # AGENTFLOW_TRACE=1: print JSON trace events to stderr in the CLI
     llm_timeout_s: float = Field(default=60.0, gt=0)
     max_output_tokens: int = Field(default=1024, ge=64)
 
