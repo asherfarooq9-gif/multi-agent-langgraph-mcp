@@ -10,7 +10,6 @@ from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
 
 from agentflow.mcp_server.db import Database, Filter
-from agentflow.mcp_server.seed import ensure_sample_db
 
 _READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
 
@@ -54,6 +53,7 @@ def build_server(db_path: Path, max_rows: int = 50) -> MCPServer:
 
 def main() -> None:
     """Entry point: DB path and row cap come from env so the client can configure the subprocess."""
-    path = ensure_sample_db(Path(os.environ.get("AGENTFLOW_MCP_DB_PATH", "data/sample.db")))
+    # Never create the DB here: a read-only server must fail on a wrong path, not seed a new one.
+    path = Path(os.environ.get("AGENTFLOW_MCP_DB_PATH", "data/sample.db"))
     max_rows = int(os.environ.get("AGENTFLOW_MCP_MAX_ROWS", "50"))
     build_server(path, max_rows).run("stdio")
