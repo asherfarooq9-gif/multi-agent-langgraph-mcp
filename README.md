@@ -98,13 +98,13 @@ aborted after 2 s. Tests cover SQL-injection payloads in values, table names, co
 ## Tests, lint, security
 
 ```bash
-pytest --cov                      # 90 tests, offline
+pytest --cov                      # 165 tests, offline
 ruff check . && ruff format --check .
 mypy                              # strict, src only
 bandit -r src
 pip-audit -r requirements.txt
 ```
-Measured here (Python 3.13; tests + mypy also run on 3.11): 90 passed, 98% line coverage of `src/agentflow` (the stdio server
+Measured here (full suite + mypy on Python 3.11, 3.12 and 3.13): 165 passed, 98% line coverage of `src/agentflow` (the stdio server
 process itself is covered via an in-memory run of the same server object), ruff/mypy/bandit clean, pip-audit: no known vulnerabilities.
 Failure paths tested: tool timeout (retry, step retry, then fail; and recovery), tool crash, malformed model output (recover and
 exhaust), planner garbage, provider exception, token/cost/step/tool-call budget exceeded, loop (identical tool calls and
