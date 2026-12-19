@@ -24,6 +24,10 @@ async def publisher_body(ctx: NodeContext, state: AgentState) -> dict[str, Any]:
     ctx.deps.tracer.emit("approval", approved=approved, note=note)
     if not approved:
         return {"status": "rejected", "reason": note or "rejected by human reviewer", "final": state["draft"]}
-    path = ctx.deps.side_effects.run("save_report", args, approved=True)
+    try:
+        path = ctx.deps.side_effects.run("save_report", args, approved=True)
+    except OSError as exc:  # e.g. read-only volume: a terminal state, not a traceback after approval
+        ctx.deps.tracer.emit("side_effect_failed", tool="save_report", error=type(exc).__name__)
+        return {"status": "failed", "reason": f"report could not be saved: {type(exc).__name__}"}
     ctx.deps.tracer.emit("side_effect", tool="save_report", path=path)
     return {"status": "done", "final": state["draft"], "report_path": path}
