@@ -38,10 +38,10 @@ def scan_injection(text: str) -> list[str]:
     return [m.group(0) for p in _COMPILED if (m := p.search(text))]
 
 
-def wrap_untrusted(source: str, text: str) -> str:
+def wrap_untrusted(source: str, text: str, limit: int = MAX_UNTRUSTED_CHARS) -> str:
     """Fence external text. Truncates, and breaks any forged `</untrusted` so it cannot close the block."""
-    body = text[:MAX_UNTRUSTED_CHARS]
-    if len(text) > MAX_UNTRUSTED_CHARS:
+    body = text[:limit]
+    if len(text) > limit:
         body += "\n[truncated]"
     body = _CLOSE_TAG.sub("&lt;/untrusted", body)
     return f'<untrusted source="{source}">\n{body}\n</untrusted>'

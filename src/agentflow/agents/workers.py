@@ -12,6 +12,9 @@ from agentflow.protocol import parse_action
 from agentflow.security import UNTRUSTED_RULE, scan_injection, wrap_untrusted
 from agentflow.state import AgentState
 
+# Up to 5 plan steps x 4000-char answers; the default 6000 cap silently dropped later findings.
+PRIOR_RESULTS_MAX_CHARS = 25_000
+
 ROLE_BRIEF = {
     "researcher": "You research questions using the local knowledge base.",
     "analyst": "You answer data questions by querying the sales database through tools. Prefer aggregate for totals.",
@@ -34,7 +37,8 @@ def system_prompt(ctx: NodeContext, role: str) -> str:
 def prior_results_block(results: list[dict[str, Any]]) -> str:
     if not results:
         return "(none)"
-    return wrap_untrusted("prior_results", "\n".join(f"[step {r['step']}] {r['output']}" for r in results))
+    text = "\n".join(f"[step {r['step']}] {r['output']}" for r in results)
+    return wrap_untrusted("prior_results", text, limit=PRIOR_RESULTS_MAX_CHARS)
 
 
 async def worker_body(role: str, ctx: NodeContext, state: AgentState) -> dict[str, Any]:
