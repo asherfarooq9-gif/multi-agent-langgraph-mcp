@@ -17,16 +17,23 @@ def build_provider(settings: Settings, fake: ScriptedModel | None = None) -> LLM
         if fake is None:
             raise ValueError("provider=fake requires a ScriptedModel (see agentflow.demo_script)")
         return fake
+    key = settings.anthropic_api_key if settings.provider == "anthropic" else settings.openai_api_key
+    if key is None:
+        raise ValueError(f"{settings.provider.upper()}_API_KEY is not set")
     if settings.price_in_per_mtok == 0 and settings.price_out_per_mtok == 0:
-        log.warning("token prices are 0, so max_cost_usd can never trigger; set AGENTFLOW_PRICE_*_PER_MTOK")
+        if not settings.allow_zero_price:
+            raise ValueError(
+                "token prices are 0, so the max_cost_usd budget could never trigger. Set "
+                "AGENTFLOW_PRICE_IN_PER_MTOK and AGENTFLOW_PRICE_OUT_PER_MTOK, or set "
+                "AGENTFLOW_ALLOW_ZERO_PRICE=true to run without a cost cap (tokens/steps still capped)."
+            )
+        log.warning("token prices are 0 (AGENTFLOW_ALLOW_ZERO_PRICE), so max_cost_usd can never trigger")
     model = settings.model or DEFAULT_MODELS[settings.provider]
     if settings.provider == "anthropic":
         from agentflow.llm.anthropic_provider import AnthropicProvider
 
-        if settings.anthropic_api_key is None:
-            raise ValueError("ANTHROPIC_API_KEY is not set")
         return AnthropicProvider(
-            settings.anthropic_api_key.get_secret_value(),
+            key.get_secret_value(),
             model,
             timeout_s=settings.llm_timeout_s,
             price_in=settings.price_in_per_mtok,
@@ -34,10 +41,8 @@ def build_provider(settings: Settings, fake: ScriptedModel | None = None) -> LLM
         )
     from agentflow.llm.openai_provider import OpenAIProvider
 
-    if settings.openai_api_key is None:
-        raise ValueError("OPENAI_API_KEY is not set")
     return OpenAIProvider(
-        settings.openai_api_key.get_secret_value(),
+        key.get_secret_value(),
         model,
         timeout_s=settings.llm_timeout_s,
         price_in=settings.price_in_per_mtok,

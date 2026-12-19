@@ -73,6 +73,8 @@ def test_factory_builds_real_providers_with_keys() -> None:
     from agentflow.config import Settings
     from agentflow.llm.factory import build_provider
 
-    a = build_provider(Settings(provider="anthropic", ANTHROPIC_API_KEY="k", _env_file=None))  # type: ignore[call-arg]
-    o = build_provider(Settings(provider="openai", OPENAI_API_KEY="k", model="gpt-x", _env_file=None))  # type: ignore[call-arg]
+    a = build_provider(Settings(provider="anthropic", ANTHROPIC_API_KEY="k", price_in_per_mtok=1, _env_file=None))  # type: ignore[call-arg]
+    o = build_provider(
+        Settings(provider="openai", OPENAI_API_KEY="k", model="gpt-x", allow_zero_price=True, _env_file=None)
+    )  # type: ignore[call-arg]
     assert (a.name, o.name) == ("anthropic", "openai")
