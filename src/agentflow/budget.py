@@ -69,11 +69,14 @@ class BudgetTracker:
         return add_usage(self._base, self.delta)
 
     def check(self) -> None:
-        """Raise if ANY limit is already reached (>=): the next call must not start."""
+        """Raise if a limit is already reached and the next call must not start.
+
+        Tool calls are gated in `charge_tool` (before incrementing); here they only fail when
+        exceeded, so a run that used exactly its tool-call cap can still make model calls."""
         t, lim = self.total(), self._limits
         if t["steps"] > lim.max_steps:
             raise BudgetExceeded("steps", t["steps"], lim.max_steps)
-        if t["tool_calls"] >= lim.max_tool_calls:
+        if t["tool_calls"] > lim.max_tool_calls:
             raise BudgetExceeded("tool_calls", t["tool_calls"], lim.max_tool_calls)
         tokens = t["input_tokens"] + t["output_tokens"]
         if tokens >= lim.max_total_tokens:
@@ -87,6 +90,9 @@ class BudgetTracker:
 
     def charge_tool(self) -> None:
         self.check()
+        used = self.total()["tool_calls"]
+        if used >= self._limits.max_tool_calls:
+            raise BudgetExceeded("tool_calls", used, self._limits.max_tool_calls)
         self.delta["tool_calls"] += 1
 
     def charge_llm(self, resp: LLMResponse) -> None:
