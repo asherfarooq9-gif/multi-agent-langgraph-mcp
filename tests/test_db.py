@@ -120,3 +120,18 @@ def test_db_path_with_uri_special_characters(tmp_path: Path) -> None:
     odd = tmp_path / "we ird#dir?x" / "s.db"
     create_sample_db(odd)
     assert Database(odd).aggregate("orders", "count")["rows"][0]["value"] == 80
+
+
+@pytest.mark.parametrize("n", [33, 2001, 5000])
+def test_oversized_columns_list_is_rejected_cleanly(db: Database, n: int) -> None:
+    with pytest.raises(QueryRejected, match="too many columns"):
+        db.query_rows("orders", columns=["id"] * n)
+
+
+def test_columns_at_the_cap_still_work(db: Database) -> None:
+    assert db.query_rows("orders", columns=["id"] * 32, limit=1)["row_count"] == 1
+
+
+def test_integer_filter_value_outside_int64_is_rejected_cleanly(db: Database) -> None:
+    with pytest.raises(QueryRejected, match="out of range"):
+        db.query_rows("orders", filters=[Filter(column="id", op="eq", value=10**30)])

@@ -22,6 +22,8 @@ from urllib.parse import quote
 from pydantic import BaseModel
 
 MAX_FILTERS = 5
+MAX_COLUMNS = 32  # SQLite itself fails (OperationalError) far above this; reject cleanly instead
+INT64_MIN, INT64_MAX = -(2**63), 2**63 - 1
 MAX_VALUE_LEN = 200
 QUERY_DEADLINE_S = 2.0
 
@@ -112,6 +114,8 @@ class Database:
             col = self._column(table, f.column)
             if isinstance(f.value, str) and len(f.value) > MAX_VALUE_LEN:
                 raise QueryRejected(f"filter value too long (max {MAX_VALUE_LEN})")
+            if isinstance(f.value, int) and not INT64_MIN <= f.value <= INT64_MAX:
+                raise QueryRejected("filter value out of range for a 64-bit integer")
             if f.op == "like" and ALLOWED[table][col] != "text":
                 raise QueryRejected("like is only valid on text columns")
             clauses.append(f"{col} {_OPS[f.op]} ?")
@@ -138,6 +142,8 @@ class Database:
     ) -> dict[str, Any]:
         """Select rows; returns at most `max_rows` and says whether it truncated."""
         t = self._table(table)
+        if columns and len(columns) > MAX_COLUMNS:
+            raise QueryRejected(f"too many columns (max {MAX_COLUMNS})")
         cols = [self._column(t, c) for c in columns] if columns else list(ALLOWED[t])
         where, params = self._where(t, filters or [])
         order = ""
